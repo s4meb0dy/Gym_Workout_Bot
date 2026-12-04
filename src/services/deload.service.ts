@@ -24,6 +24,14 @@ export interface WeekLoad {
   sets: number;
 }
 
+function weeksWord(n: number): string {
+  const mod10 = n % 10;
+  const mod100 = n % 100;
+  if (mod10 === 1 && mod100 !== 11) return "тиждень";
+  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return "тижні";
+  return "тижнів";
+}
+
 function weekStart(date: Date): number {
   const d = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
   d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7));
@@ -89,7 +97,7 @@ export async function getDeloadStatus(
     weeksInARow,
     due,
     advice: due
-      ? `${weeksInARow} тижні(в) поспіль без розвантаження — час для легкого тижня: ті самі робочі ваги, ` +
+      ? `${weeksInARow} ${weeksWord(weeksInARow)} поспіль без розвантаження — час для легкого тижня: ті самі робочі ваги, ` +
         "2 підходи замість 3–4, 3 повтори в запасі, без відмови й дотисків; бокс і кікбокс у пів сили. " +
         "Втома спаде, імунітет не просяде, а сила після нього піде вгору."
       : null,
