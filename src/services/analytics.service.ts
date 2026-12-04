@@ -10,7 +10,7 @@ export interface MuscleVolume {
 }
 
 /** Чек-лісти, а не робочі підходи — у підрахунок об'єму не входять. */
-const NON_WORKING_GROUPS = new Set(["Розминка", "Постава"]);
+export const NON_WORKING_GROUPS = new Set(["Розминка", "Постава"]);
 
 export interface VolumeSetInput {
   weight: number;

@@ -26,7 +26,7 @@ export async function buildWeeklyDigest(userId: string): Promise<string> {
   const target = await getProteinTarget(userId);
 
   let text = "📅 <b>Тижневий підсумок</b>\n\n";
-  const deload = await getDeloadStatus(userId);
+  const deload = await getDeloadStatus(userId, { includeCurrentWeek: true });
   if (deload.advice) {
     text += `🧘 <b>Наступний тиждень — розвантажувальний.</b> ${deload.advice}\n\n`;
   }

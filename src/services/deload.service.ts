@@ -1,7 +1,14 @@
 import { prisma } from "../db/client";
+import { NON_WORKING_GROUPS } from "./analytics.service";
 
-/** Після стількох повних тижнів поспіль радимо розвантажувальний. */
-export const DELOAD_AFTER_WEEKS = 7;
+/**
+ * Після стількох повних тижнів поспіль радимо розвантажувальний: 4 тижні роботи + 1 легкий.
+ * Під кінець довшого блоку втома накопичується настільки, що «ловиться» застуда.
+ */
+export const DELOAD_AFTER_WEEKS = 4;
+/** Тиждень легкий, якщо робочих підходів менше цієї частки від запланованих програмою. */
+const LIGHT_WEEK_SETS_RATIO = 0.75;
+const WEEKS_BACK = 12;
 const DAY_MS = 86400000;
 
 export interface DeloadStatus {
@@ -11,6 +18,12 @@ export interface DeloadStatus {
   advice: string | null;
 }
 
+export interface WeekLoad {
+  sessions: number;
+  /** Робочі підходи (без розминки й постави). */
+  sets: number;
+}
+
 function weekStart(date: Date): number {
   const d = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
   d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7));
@@ -18,47 +31,67 @@ function weekStart(date: Date): number {
 }
 
 /**
- * Тиждень вважається легким (розвантаження, хвороба, відпустка), якщо тренувань у ньому
- * менше ~60% від звичного (медіана за 12 тижнів): при 4 на тиждень — 2 і менше.
- * Рахуємо повні тижні поспіль після останнього легкого; поточний тиждень не рахується.
+ * Тиждень легкий (розвантаження, хвороба, відпустка), якщо тренувань менше ~60% від звичного
+ * (медіана) або робочих підходів менше 75% від запланованих: на розвантаженні тренувань стільки ж,
+ * а підходів — 2 замість 3–4. Рахуємо повні тижні поспіль після останнього легкого.
  */
-export function countWeeksInARow(workoutsPerWeek: number[]): number {
-  if (workoutsPerWeek.length === 0) return 0;
-  const sorted = [...workoutsPerWeek].sort((a, b) => a - b);
+export function countWeeksInARow(weeks: WeekLoad[], plannedSetsPerWeek = 0): number {
+  if (weeks.length === 0) return 0;
+  const sorted = weeks.map((w) => w.sessions).sort((a, b) => a - b);
   const median = sorted[Math.floor(sorted.length / 2)];
   // Без стабільного графіка (менше 2 тренувань на тиждень) розвантаження не потрібне.
   if (median < 2) return 0;
   let streak = 0;
-  for (let i = workoutsPerWeek.length - 1; i >= 0; i--) {
-    if (workoutsPerWeek[i] === 0 || workoutsPerWeek[i] < median * 0.6) break;
+  for (let i = weeks.length - 1; i >= 0; i--) {
+    const { sessions, sets } = weeks[i];
+    const lightBySessions = sessions === 0 || sessions < median * 0.6;
+    const lightBySets = plannedSetsPerWeek > 0 && sets < plannedSetsPerWeek * LIGHT_WEEK_SETS_RATIO;
+    if (lightBySessions || lightBySets) break;
     streak++;
   }
   return streak;
 }
 
-export async function getDeloadStatus(userId: string): Promise<DeloadStatus> {
-  const thisWeek = weekStart(new Date());
-  const from = thisWeek - 12 * 7 * DAY_MS;
+/**
+ * @param includeCurrentWeek для недільного підсумку: тиждень уже фактично завершено,
+ * тож рахуємо і його — і порада стосується наступного тижня.
+ */
+export async function getDeloadStatus(
+  userId: string,
+  { includeCurrentWeek = false }: { includeCurrentWeek?: boolean } = {},
+): Promise<DeloadStatus> {
+  const end = weekStart(new Date()) + (includeCurrentWeek ? 7 * DAY_MS : 0);
+  const from = end - WEEKS_BACK * 7 * DAY_MS;
 
-  const sessions = await prisma.workoutSession.findMany({
-    where: { userId, completedAt: { gte: new Date(from), lt: new Date(thisWeek) } },
-    select: { completedAt: true },
-  });
+  const [sessions, exercises] = await Promise.all([
+    prisma.workoutSession.findMany({
+      where: { userId, completedAt: { gte: new Date(from), lt: new Date(end) } },
+      select: { completedAt: true, sets: { select: { reps: true, exercise: { select: { muscleGroup: true } } } } },
+    }),
+    prisma.exercise.findMany({ where: { targetSets: { gt: 0 } }, select: { targetSets: true, muscleGroup: true } }),
+  ]);
 
-  const weeks = Array.from({ length: 12 }, () => 0);
+  const plannedSets = exercises
+    .filter((e) => !NON_WORKING_GROUPS.has(e.muscleGroup))
+    .reduce((sum, e) => sum + e.targetSets, 0);
+
+  const weeks: WeekLoad[] = Array.from({ length: WEEKS_BACK }, () => ({ sessions: 0, sets: 0 }));
   for (const s of sessions) {
     const index = Math.floor((weekStart(s.completedAt!) - from) / (7 * DAY_MS));
-    if (index >= 0 && index < 12) weeks[index] += 1;
+    if (index < 0 || index >= WEEKS_BACK) continue;
+    weeks[index].sessions += 1;
+    weeks[index].sets += s.sets.filter((x) => x.reps > 0 && !NON_WORKING_GROUPS.has(x.exercise.muscleGroup)).length;
   }
 
-  const weeksInARow = countWeeksInARow(weeks);
+  const weeksInARow = countWeeksInARow(weeks, plannedSets);
   const due = weeksInARow >= DELOAD_AFTER_WEEKS;
   return {
     weeksInARow,
     due,
     advice: due
-      ? `${weeksInARow} тижнів поспіль без розвантаження. Цей тиждень зроби легким: ваги −10–15%, ` +
-        "на 1 підхід менше у кожній вправі, без відмови. Суглоби й нервова система відновляться, а сила потім піде вгору."
+      ? `${weeksInARow} тижні(в) поспіль без розвантаження — час для легкого тижня: ті самі робочі ваги, ` +
+        "2 підходи замість 3–4, 3 повтори в запасі, без відмови й дотисків; бокс і кікбокс у пів сили. " +
+        "Втома спаде, імунітет не просяде, а сила після нього піде вгору."
       : null,
   };
 }
