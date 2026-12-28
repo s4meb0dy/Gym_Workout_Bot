@@ -31,7 +31,7 @@ export const REST_MACHINE = 90;
 /** Мала ізоляція, плечі та руки */
 export const REST_ISOLATION = 60;
 
-export const PROGRAM_VERSION = 16;
+export const PROGRAM_VERSION = 17;
 
 /**
  * Блок без ваги: один "підхід"-чекліст. Ваги немає, таймера відпочинку немає,
@@ -349,6 +349,23 @@ export const workoutProgram: WorkoutDaySeed[] = [
           "для 8–12 повторень вага не головне. Перший тиждень після хвороби — запас 2–3 повтори.",
       },
       {
+        name: "Зведення гантелей на похилій лаві (30°)",
+        block: "Гантелі",
+        targetSets: 2,
+        targetRepsMin: 12,
+        targetRepsMax: 15,
+        bodyPart: "upper",
+        progressionStep: 1,
+        restTimeInSeconds: REST_ISOLATION,
+        baselineWeightMin: 8,
+        baselineWeightMax: 8,
+        baselineNote: "2×8 кг",
+        technique:
+          "Одразу після жиму — лава вже стоїть під 30°. Долоні одна до одної, лікті трохи зігнуті, кут не змінюється. " +
+          "Опускай 2–3 сек до м'якого розтягу в грудях, лікті не нижче рівня лави. Зводь по дузі, вгорі гантелями не стукай. " +
+          "Не до відмови: у розтягу плече найвразливіше. Більше працює плече, ніж груди — зменш вагу або амплітуду.",
+      },
+      {
         name: "Віджимання на брусях у Гравітоні",
         block: "Гравітрон (Бруси)",
         targetSets: 3,
@@ -366,7 +383,7 @@ export const workoutProgram: WorkoutDaySeed[] = [
       {
         name: "Горизонтальна тяга в блоці сидячи (вузький хват)",
         block: "Тренажери",
-        targetSets: 4,
+        targetSets: 3,
         targetRepsMin: 10,
         targetRepsMax: 12,
         bodyPart: "upper",
@@ -376,22 +393,6 @@ export const workoutProgram: WorkoutDaySeed[] = [
         baselineWeightMax: 39,
         baselineNote: "39 кг",
         technique: "Спина пряма, тягни лопатками, не корпусом. Пауза 1 сек біля корпусу — товщина спини.",
-      },
-      {
-        name: "Зведення в кросовері знизу вгору (верх грудей)",
-        block: "Тренажери",
-        targetSets: 3,
-        targetRepsMin: 12,
-        targetRepsMax: 15,
-        bodyPart: "upper",
-        progressionStep: 2,
-        restTimeInSeconds: REST_ISOLATION,
-        baselineWeightMin: 7,
-        baselineWeightMax: 7,
-        baselineNote: "~7 кг на сторону (легше за звичайне зведення)",
-        technique:
-          "Блоки в найнижчій точці, крок уперед, руки трохи зігнуті. Зводь знизу вгору до рівня підборіддя — " +
-          "це верх грудей. Пауза 1 сек, долоні майже торкаються. Ізоляція без трицепса, дешева по відновленню.",
       },
       {
         name: "Махи гантелей у нахилі (задня дельта)",
